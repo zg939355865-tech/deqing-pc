@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>药剂收发存</title><link rel="stylesheet" href="../../assets/components/tokens.css"><link rel="stylesheet" href="../../assets/components/components.css"><style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{font:13px var(--font-ui);color:var(--ink);background:var(--bg-page)}button{font:inherit;cursor:pointer}button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}.page{height:100%;min-height:0;padding:20px 24px;display:flex;flex-direction:column;gap:16px}.head{display:flex;align-items:center;justify-content:space-between;flex:none}.head h1{margin:0;font-size:20px;line-height:1.5}.actions{display:flex;gap:10px}.btn{height:34px;padding:0 14px;border:1px solid var(--line);border-radius:4px;background:var(--panel-bg);color:var(--ink)}.btn:hover{border-color:var(--teal);color:var(--teal)}.btn.primary{border-color:var(--teal);background:var(--teal);color:#fff}.panel{background:var(--panel-bg);border:1px solid var(--line-soft);border-radius:6px}.list{flex:1;min-height:0;display:flex;flex-direction:column;padding:20px 24px}.table-wrap{flex:1;min-height:0;overflow:auto;border:1px solid var(--line-soft);border-radius:4px}table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{height:42px;padding:8px 10px;border:1px solid var(--line-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}th{background:var(--bg-soft);color:var(--gray);font-weight:600;text-align:center}thead th.group{letter-spacing:1px}tbody tr:hover{background:#f8fbfc}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}td.name,td.code,td.unit{text-align:left}tfoot th,tfoot td{font-weight:600;background:var(--bg-soft)}
+/* 2026-12-08：查询区月份、物料编码或名称；表格固定列宽并允许横向滚动，物料编码、物料名称、单位冻结在左侧；两行表头纵向吸顶。 */
+.query{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 20px;padding:20px 24px;flex:none}
+.query>label{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:8px;color:var(--gray);white-space:nowrap}
+.control{width:100%;height:32px;padding:5px 8px;border:1px solid var(--line-soft);border-radius:3px;background:var(--panel-bg);color:var(--ink)}
+input:focus{outline:none;box-shadow:none}
+.query-actions{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+#report{min-width:1380px}
+#report thead th{position:sticky;top:0;z-index:4}
+#report thead tr:nth-child(2) th{top:42px}
+#report th.c-code,#report td.c-code{position:sticky;left:0;z-index:3;background:var(--panel-bg)}
+#report th.c-name,#report td.c-name{position:sticky;left:100px;z-index:3;background:var(--panel-bg)}
+#report th.c-unit,#report td.c-unit{position:sticky;left:270px;z-index:3;background:var(--panel-bg);box-shadow:2px 0 3px #14263d12}
+#report thead th.c-code,#report thead th.c-name,#report thead th.c-unit{z-index:6;background:var(--bg-soft)}
+#report tbody tr:hover td.c-code,#report tbody tr:hover td.c-name,#report tbody tr:hover td.c-unit{background:#f8fbfc}
+/* 合计行左侧三格（物料编码、物料名称、单位）整体冻结，与表体冻结列对齐。 */
+#report tfoot th.c-total{position:sticky;left:0;z-index:3;background:var(--bg-soft)}
+#report tfoot th.c-total2{left:100px}
+#report tfoot th.c-total3{left:270px;box-shadow:2px 0 3px #14263d12}
+.pager{display:flex;align-items:center;gap:12px;padding-top:16px;flex:none}.pager .total{margin-right:auto;color:var(--gray)}.pager select{width:100px}
+@media(max-width:900px){.page{padding:12px}.list{padding:12px}.head{align-items:flex-start;gap:12px}.query{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body>
+<!-- 2026-12-08 V0.1：按用户提供的药剂收发存截图制作，菜单位于库存管理-入库收票登记下方。
+数据来源：行项目、期初/本期收发数量与单价、金额取自用户截图；物料编码按用户提供的物料清单格式（YJ01-003至YJ01-015与截图一致），PAM（阳/阴）按顺序推为YJ01-001/002，三氯化铁（YJ01-016）、磁粉（YJ01-017）为AI演示编码，正式编码待确认。
+2026-12-08修订：物料名称后增加单位列（按截图数量与单价量纲推断为吨，待确认）；列表支持分页、横向滚动，物料编码与物料名称左侧冻结。合计行按全部数据汇总，不随分页变化。
+AI假设：产品名称改为物料名称；表中“聚合硫酸铁”按主数据对应“聚合硫酸铁（干粉）”；期末数量、期末金额采用截图值，合计由当前表内行金额自动汇总；金额展示统一保留两位小数，与截图Excel原始小数位不同；截图中的数量合计无法由可见行复算（可能含隐藏行），本页按可见行汇总，金额合计与截图一致。
+本页为静态演示报表，不读取采购入库、领料出库等页面的当前内存数据；导出为前端CSV，不执行结账、成本核算或库存变更。 -->
+<main class="page"><header class="head"><h1>药剂收发存</h1><div class="actions"><button class="btn" id="export">导出</button></div></header>
+<section class="panel query" id="query"><label>月份<input class="control" type="month" id="q-month"></label><label>物料编码或名称<input class="control" id="q-kw" placeholder="请输入"></label><div class="query-actions"><button class="btn" id="reset">重置</button><button class="btn primary" id="search">查询</button></div></section>
+<section class="panel list"><div class="table-wrap"><table id="report"><colgroup><col style="width:100px"><col style="width:170px"><col style="width:60px"><col style="width:100px"><col style="width:115px"><col style="width:95px"><col style="width:100px"><col style="width:110px"><col style="width:95px"><col style="width:100px"><col style="width:110px"><col style="width:105px"><col style="width:115px"></colgroup><thead><tr><th rowspan="2" class="c-code">物料编码</th><th rowspan="2" class="c-name">物料名称</th><th rowspan="2" class="c-unit">单位</th><th rowspan="2" class="num">期初库存数量</th><th rowspan="2" class="num">期初库存金额</th><th colspan="3" class="group">本期入库</th><th colspan="3" class="group">本期出库</th><th colspan="2" class="group">期末库存明细</th></tr><tr><th class="num">入库数量</th><th class="num">入库单价</th><th class="num">入库金额</th><th class="num">出库数量</th><th class="num">出库单价</th><th class="num">出库金额</th><th class="num">期末库存数量</th><th class="num">期末库存金额</th></tr></thead><tbody id="tbody"></tbody><tfoot id="tfoot"></tfoot></table></div><footer class="pager" id="pager"></footer></section></main><script>
+'use strict';
+const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 数值：数量保留最多3位小数，金额统一两位小数并加千分位；空值留白。
+const fmtQty=v=>v==null?'':Number(v).toLocaleString('zh-CN',{maximumFractionDigits:3,useGrouping:false});
+const fmtMoney=v=>v==null?'':Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtEndMoney=v=>v==null||Number(v)===0?'—':fmtMoney(v);
+const rows=[
+{code:'YJ01-001',name:'PAM（阳）',unit:'吨',q0:0.21,a0:3885,qi:6,pi:18500,ai:111000,qo:6.035,po:18500,ao:111647.5,q1:0.175,a1:3237.5},
+{code:'YJ01-002',name:'PAM（阴）',unit:'吨',q0:1,a0:8500,qi:null,pi:null,ai:0,qo:null,po:null,ao:null,q1:1,a1:8500},
+{code:'YJ01-003',name:'聚合硫酸铁（水剂）',unit:'吨',q0:20,a0:17845.49501,qi:21.01,pi:895,ai:18803.95,qo:31.21,po:895,ao:27932.95,q1:9.8,a1:8716.49501},
+{code:'YJ01-004',name:'聚合硫酸铁（干粉）',unit:'吨',q0:null,a0:null,qi:null,pi:null,ai:0,qo:null,po:null,ao:null,q1:null,a1:null},
+{code:'YJ01-005',name:'葡萄糖',unit:'吨',q0:16.925,a0:153973.0263,qi:24,pi:4300,ai:103200,qo:28.5,po:4500,ao:128250,q1:12.425,a1:128923.0263},
+{code:'YJ01-006',name:'复合碳源',unit:'吨',q0:0,a0:0,qi:null,pi:null,ai:0,qo:null,po:null,ao:null,q1:0,a1:0},
+{code:'YJ01-007',name:'次氯酸钠',unit:'吨',q0:0.77,a0:1263.119094,qi:9.54,pi:1650,ai:15741,qo:7.81,po:1650,ao:12886.5,q1:2.5,a1:4117.619094},
+{code:'YJ01-008',name:'活性炭',unit:'吨',q0:6.23,a0:50155.20534,qi:5,pi:7300,ai:36500,qo:2.23,po:7700,ao:17171,q1:9,a1:69484.20534},
+{code:'YJ01-010',name:'片碱',unit:'吨',q0:0.175,a0:936,qi:null,pi:null,ai:0,qo:null,po:null,ao:null,q1:0.175,a1:936},
+{code:'YJ01-011',name:'PAC',unit:'吨',q0:33.525,a0:28293.01513,qi:null,pi:2320,ai:0,qo:5.75,po:850,ao:4887.5,q1:27.775,a1:23405.51513},
+{code:'YJ01-012',name:'氨氮菌粉',unit:'吨',q0:0,a0:0,qi:null,pi:null,ai:0,qo:null,po:null,ao:null,q1:0,a1:0},
+{code:'YJ01-013',name:'醋酸钠',unit:'吨',q0:18.35,a0:49495.88584,qi:null,pi:2700,ai:0,qo:2.6,po:1250,ao:3250,q1:15.75,a1:46245.88584},
+{code:'YJ01-014',name:'优氯净',unit:'吨',q0:0,a0:0,qi:null,pi:null,ai:0,qo:null,po:null,ao:null,q1:0,a1:0},
+{code:'YJ01-015',name:'石灰',unit:'吨',q0:0,a0:0,qi:null,pi:null,ai:0,qo:null,po:null,ao:null,q1:0,a1:0},
+{code:'YJ01-016',name:'三氯化铁',unit:'吨',q0:0,a0:0,qi:20,pi:970,ai:19400,qo:20,po:970,ao:19400,q1:0,a1:0},
+{code:'YJ01-017',name:'磁粉',unit:'吨',q0:null,a0:null,qi:5,pi:3400,ai:17000,qo:0.35,po:3400,ao:1190,q1:4.65,a1:15810}
+];
+// 演示期间：截图未标注月份，源数据统一按2026-11展示；正式取数期间待确认。
+rows.forEach(r=>r.month='2026-11');
+// 2026-12-09：月份默认取当年本月的上一月；重置恢复该默认月份。
+function defaultMonth(){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+let q={month:defaultMonth(),kw:''},page=1,size=5;
+function filtered(){const kw=q.kw.toLowerCase();return rows.filter(r=>(!q.month||r.month===q.month)&&(!kw||(r.code+' '+r.name).toLowerCase().includes(kw)))}
+function render(){
+ const data=filtered(),pages=Math.max(1,Math.ceil(data.length/size));page=Math.min(page,pages);
+ const t=k=>data.reduce((s,r)=>s+(Number(r[k])||0),0);
+ $('tbody').innerHTML=data.slice((page-1)*size,page*size).map(r=>`<tr><td class="code c-code">${esc(r.code)}</td><td class="name c-name">${esc(r.name)}</td><td class="unit c-unit">${esc(r.unit)}</td><td class="num">${fmtQty(r.q0)}</td><td class="num">${fmtMoney(r.a0)}</td><td class="num">${fmtQty(r.qi)}</td><td class="num">${fmtMoney(r.pi)}</td><td class="num">${fmtMoney(r.ai)}</td><td class="num">${fmtQty(r.qo)}</td><td class="num">${fmtMoney(r.po)}</td><td class="num">${fmtMoney(r.ao)}</td><td class="num">${fmtQty(r.q1)}</td><td class="num">${fmtEndMoney(r.a1)}</td></tr>`).join('')||'<tr><td colspan="13" style="height:120px;text-align:center;color:var(--gray)">暂无数据</td></tr>';
+ $('tfoot').innerHTML=`<tr><th class="c-total">合计</th><th class="c-total c-total2"></th><th class="c-total c-total3"></th><td class="num">${fmtQty(t('q0'))}</td><td class="num">${fmtMoney(t('a0'))}</td><td class="num">${fmtQty(t('qi'))}</td><td></td><td class="num">${fmtMoney(t('ai'))}</td><td class="num">${fmtQty(t('qo'))}</td><td></td><td class="num">${fmtMoney(t('ao'))}</td><td class="num">${fmtQty(t('q1'))}</td><td class="num">${fmtEndMoney(t('a1'))}</td></tr>`;
+ $('pager').innerHTML=`<span class="total">共 ${data.length} 条</span><span>第 ${page} / ${pages} 页</span><select class="control" id="size" aria-label="每页条数">${[5,10,20,50].map(n=>`<option value="${n}" ${n===size?'selected':''}>${n}条/页</option>`).join('')}</select>`;
+ const prev=document.createElement('button');prev.className='btn';prev.textContent='上一页';prev.disabled=page===1;prev.onclick=()=>{page--;render()};
+ const next=document.createElement('button');next.className='btn';next.textContent='下一页';next.disabled=page===pages;next.onclick=()=>{page++;render()};
+ $('pager').append(prev,next);$('size').onchange=e=>{size=+e.target.value;page=1;render()};
+}
+const headers=['物料编码','物料名称','单位','期初库存数量','期初库存金额','入库数量','入库单价','入库金额','出库数量','出库单价','出库金额','期末库存数量','期末库存金额'];
+function csvText(){const lines=[headers,...filtered().map(r=>[r.code,r.name,r.unit,r.q0,r.a0,r.qi,r.pi,r.ai,r.qo,r.po,r.ao,r.q1,r.a1])];return '﻿'+lines.map(line=>line.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n')}
+$('search').onclick=()=>{q={month:$('q-month').value,kw:$('q-kw').value.trim()};page=1;render()};
+$('reset').onclick=()=>{q={month:defaultMonth(),kw:''};$('q-month').value=q.month;$('q-kw').value='';page=1;render()};
+$('query').onkeydown=e=>{if(e.key==='Enter')$('search').click()};
+$('export').onclick=()=>{const url=URL.createObjectURL(new Blob([csvText()],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='药剂收发存'+(q.month?'_'+q.month:'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('q-month').value=q.month;
+render();
+</script></body></html>
